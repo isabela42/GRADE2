@@ -8,7 +8,7 @@ Based on
   - Mainá Bitar's 'GRADE (Basic Rnaseq Analysis IN) PBS'
   - Isabela Almeida's 'HyDRA (Hybrid de novo RNA assembly) pipeline'
 Created on May 27, 2024
-Last modified on Mar 09, 2026
+Last modified on Nov 30, 2026
 Version: ${version}
 
 Description: Write and submit PBS jobs for step 001 of the
@@ -29,6 +29,9 @@ Resources baseline: -m 15 -c 1 -w "02:00:00"
                             Col2:
                             path/to/build/kallisto-index/
                             Index will be named as stem of file.fasta
+
+                            Col3:
+                            path/from/working/dir/to/genome.fasta
 
                             It does not matter if same stem 
                             appears more than once on this input file.
@@ -119,8 +122,8 @@ logfile=logfile_ipda_GRADE2_step001-to-pbs_${thislogdate}.txt
 #  Required modules, softwares and libraries
 #................................................
 
-# Kallisto 0.43.0:
-module_kallisto=kallisto/0.43.0
+# Kallisto 0.51.1:
+module_kallisto=kallisto/0.51.1
 
 #................................................
 #  Print Execution info to user
@@ -230,7 +233,7 @@ cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename
 cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; echo "#................................................" >> ${pbs_stem}_${file}_${thislogdate}.pbs; done
 cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; echo "" >> ${pbs_stem}_${file}_${thislogdate}.pbs; done
 cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; echo 'echo "## Build Kallisto index at" ; date ; echo' >> ${pbs_stem}_${file}_${thislogdate}.pbs; done
-cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; path_index=`grep "${path_file}" ${input} | cut -f2 | sort | uniq`; mkdir -p ${path_index}; echo "kallisto index -i ${path_index}/${file} -k31 ${path_file}" >> ${pbs_stem}_${file}_${thislogdate}.pbs; done
+cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; path_index=`grep "${path_file}" ${input} | cut -f2 | sort | uniq`; genome=`grep "${path_file}" ${input} | cut -f3 | sort | uniq`; mkdir -p ${path_index}; echo "kallisto index -i ${path_index}/${file} -k31 -t ${ncpus} --d-list=${genome} ${path_file}" >> ${pbs_stem}_${file}_${thislogdate}.pbs; done
 
 #................................................
 #  Submit PBS jobs
