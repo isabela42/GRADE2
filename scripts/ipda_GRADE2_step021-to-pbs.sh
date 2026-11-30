@@ -8,7 +8,7 @@ Based on
   - Mainá Bitar's 'GRADE (Basic Rnaseq Analysis IN) PBS'
   - Isabela Almeida's 'HyDRA (Hybrid de novo RNA assembly) pipeline'
 Created on May 30, 2024
-Last modified on Oct 09, 2026
+Last modified on Dec 01, 2026
 Version: ${version}
 
 Description: Write and submit PBS jobs for step 011 of the
@@ -53,6 +53,11 @@ Resources baseline: -m 1 -c 6 -w "02:00:00"
                             Col5:
                             stem
                             Output stem - it might be the same as the stem provided in Col1/Col2 or something else.
+
+                            Col6:
+                            FLOAT
+                            Mean read length of the raw files, used to scale
+                            Trimmomatic's MINLEN.
 
                             It does not matter if same stem 
                             appears more than once on this input file.
@@ -153,6 +158,23 @@ module_trimmomatic=trimmomatic/0.36
 
 # Jobperf 0.1.0:
 module_jobperf=jobperf/0.1.0
+
+#................................................
+#  Additional settings
+#................................................
+
+## MINLEN scaled to read length (Col6)
+get_minlen(){
+  local len=${1%.*}   # drop decimals, e.g. 75.45 -> 75
+  if ! [[ $len =~ ^[0-9]+$ ]]; then
+    echo "ERROR: read length '${1}' is not a number" >&2
+    return 1
+  fi
+  if   (( len <= 60 )); then echo 25
+  elif (( len <= 90 )); then echo 36
+  else                       echo 50
+  fi
+}
 
 #................................................
 #  Set and create output path
@@ -283,11 +305,10 @@ cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename
 cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; echo 'echo "## Run Trimmomatic PE at" ; date ; echo' >> ${pbs_stem}_${stem}_${thislogdate}.pbs; done
 if [[ "$test" == true ]]; then cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; echo "date >&2" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; done; fi
 
-cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; flag_merge=`grep -Fw "${path_file}" ${input} | cut -f4 | sort | uniq`; adapters_fasta=`grep -Fw "${path_file}" ${input} | cut -f3 | sort | uniq`; if [[ $flag_merge = "yes" ]]; then f1="${outpath_GRADE2021_Trimmomatic}/${stem}_R1.fastq.gz"; f2="${outpath_GRADE2021_Trimmomatic}/${stem}_R2.fastq.gz";  echo "trimmomatic PE -phred33 -threads ${ncpus} ${f1} ${f2} ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R1.fq.gz ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R1.fq.gz ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R2.fq.gz ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R2.fq.gz ILLUMINACLIP:${adapters_fasta}:2:30:10 SLIDINGWINDOW:4:20 MINLEN:75 HEADCROP:12" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; elif [[ $flag_merge = "no" ]]; then f1=`grep -Fw "${path_file}" ${input} | cut -f2 | head -n1`; f2=`grep -Fw "${path_file}" ${input} | cut -f2 | tail -n1`; echo "trimmomatic PE -phred33 -threads ${ncpus} ${f1} ${f2} ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R1.fq.gz ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R1.fq.gz ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R2.fq.gz ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R2.fq.gz ILLUMINACLIP:${adapters_fasta}:2:30:10 SLIDINGWINDOW:4:20 MINLEN:75 HEADCROP:12" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; elif [[ $flag_merge = "single" ]]; then f1=`grep -Fw "${path_file}" ${input} | cut -f2 | head -n1`; echo "trimmomatic SE -phred33 -threads ${ncpus} ${f1} ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R1.fq.gz ILLUMINACLIP:${adapters_fasta}:2:30:10 SLIDINGWINDOW:4:20 MINLEN:40 HEADCROP:12" >> ${pbs_stem}_${stem}_${thislogdate}.pbs ; fi; done
-cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; echo "" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; done
+cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'`; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; flag_merge=`grep -Fw "${path_file}" ${input} | cut -f4 | sort | uniq`; adapters_fasta=`grep -Fw "${path_file}" ${input} | cut -f3 | sort | uniq`; readlen=`grep -Fw "${path_file}" ${input} | cut -f6 | sort -n | tail -n1`; minlen=`get_minlen "${readlen}"`; steps_pe="ILLUMINACLIP:${adapters_fasta}:2:30:10:2:true LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:${minlen}"; steps_se="ILLUMINACLIP:${adapters_fasta}:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:${minlen}"; if [[ $flag_merge = "yes" ]]; then f1="${outpath_GRADE2021_Trimmomatic}/${stem}_R1.fastq.gz"; f2="${outpath_GRADE2021_Trimmomatic}/${stem}_R2.fastq.gz"; elif [[ $flag_merge = "no" ]]; then f1=`grep -Fw "${path_file}" ${input} | cut -f2 | head -n1`; f2=`grep -Fw "${path_file}" ${input} | cut -f2 | tail -n1`; fi; if [[ $flag_merge = "yes" || $flag_merge = "no" ]]; then echo "trimmomatic PE -phred33 -threads ${ncpus} ${f1} ${f2} ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R1.fq.gz ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R1.fq.gz ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R2.fq.gz ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R2.fq.gz ${steps_pe}" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; elif [[ $flag_merge = "single" ]]; then f1=`grep -Fw "${path_file}" ${input} | cut -f2 | head -n1`; echo "trimmomatic SE -phred33 -threads ${ncpus} ${f1} ${outpath_GRADE2021_Trimmomatic}/adapter-trimmed_${stem}_R1.fq.gz ${steps_se}" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; fi; done
 
 if [[ "$test" == true ]]; then cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; echo "date >&2" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; done; fi
-cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; flag_merge=`grep -Fw "${path_file}" ${input} | cut -f4 | sort | uniq`; echo "rm -f ${outpath_GRADE2021_Trimmomatic}/unpaired_*" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; done
+cut -f1 ${input} | sort | uniq | while read path_file; do file=`echo "$(basename "${path_file%%.*}" | sed 's/\(.*\)\..*/\1/')" | sed 's/\*//g'` ; stem=`grep -Fw "${path_file}" ${input} | cut -f5 | sort | uniq`; echo "rm -f ${outpath_GRADE2021_Trimmomatic}/unpaired_adapter-trimmed_${stem}_R*.fq.gz" >> ${pbs_stem}_${stem}_${thislogdate}.pbs; done
 
 #................................................
 #  Submit PBS jobs
