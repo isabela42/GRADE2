@@ -163,16 +163,17 @@ module_jobperf=jobperf/0.1.0
 #  Additional settings
 #................................................
 
-## MINLEN scaled to read length (Col6)
 get_minlen(){
-  local len=${1%.*}   # drop decimals, e.g. 75.45 -> 75
+  local len=${1%.*} # drop decimals, e.g. 75.45 -> 75
   if ! [[ $len =~ ^[0-9]+$ ]]; then
     echo "ERROR: read length '${1}' is not a number" >&2
     return 1
   fi
-  if   (( len <= 60 )); then echo 25
-  elif (( len <= 90 )); then echo 36
-  else                       echo 50
+  if   (( len <= 60  )); then echo 25   # 50 bp
+  elif (( len <= 90  )); then echo 36   # 75/76 bp
+  elif (( len <= 115 )); then echo 50   # 100/101 bp
+  elif (( len <= 145 )); then echo 60   # 125 bp
+  else                        echo 75   # 150/151 bp
   fi
 }
 
